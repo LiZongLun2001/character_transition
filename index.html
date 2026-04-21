@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>ちょめ - 聚合消散艺术</title>
+    <style>
+      :root {
+        /* 聚合后的宽度 - 建议根据图片比例调整 */
+        --merged-width: 500px;
+        --spread-width: 85vw;
+        --gap: 20px;
+        --anim-speed: 1s;
+      }
+
+      /* 核心滚动控制 */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #fff;
+        width: 100%;
+        /* 初始禁止滚动 */
+        overflow: hidden;
+        height: 300vh;
+        font-family: "PingFang SC", sans-serif;
+      }
+
+      /* 视觉呈现层 - 固定在屏幕上 */
+      #fixed-viewport {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 10;
+        pointer-events: none;
+      }
+
+      /* 右上角艺术字 */
+      #artist-tag {
+        position: fixed;
+        top: 5vh;
+        right: 5vw;
+        z-index: 100;
+        text-align: right;
+        opacity: 0;
+        transform: translateX(40px);
+        transition: all 1s cubic-bezier(0.19, 1, 0.22, 1);
+        pointer-events: none;
+      }
+      body.is-revealed #artist-tag {
+        opacity: 1;
+        transform: translateX(0);
+      }
+      .tag-main {
+        font-size: 8vw;
+        font-weight: 900;
+        line-height: 0.8;
+        color: #000;
+        display: block;
+      }
+      .tag-sub {
+        font-size: 1.2vw;
+        letter-spacing: 5px;
+        color: #555;
+        margin-top: 10px;
+        display: block;
+      }
+
+      /* 图片容器 */
+      #art-container {
+        position: relative;
+        display: flex;
+        width: var(--spread-width);
+        height: 70vh;
+        gap: var(--gap);
+        transition: all var(--anim-speed) cubic-bezier(0.65, 0, 0.35, 1);
+        pointer-events: auto;
+      }
+
+      /* 聚合状态 */
+      body.is-merged #art-container {
+        width: var(--merged-width);
+        gap: 0;
+      }
+
+      .slice {
+        flex: 1;
+        height: 100%;
+        background-image: url("./character.jpeg");
+        background-repeat: no-repeat;
+        background-size: cover;
+        opacity: 0;
+        transform: translateY(100px);
+        transition: opacity 1.5s ease,
+          transform 1.5s cubic-bezier(0.16, 1, 0.3, 1),
+          flex var(--anim-speed) ease, filter 0.8s ease;
+      }
+
+      /* 消散效果 */
+      body.is-dissipated .slice {
+        filter: blur(30px);
+        opacity: 0;
+        transform: scale(1.2) !important;
+      }
+
+      /* 最终高清图 */
+      #final-image {
+        position: absolute;
+        width: var(--merged-width);
+        height: 70vh;
+        background-image: url("./character.jpeg");
+        background-size: cover;
+        background-position: center;
+        opacity: 0;
+        transition: opacity 1.5s ease;
+        z-index: 5;
+      }
+      body.is-revealed #final-image {
+        opacity: 1;
+      }
+
+      /* 呼吸效果 */
+      @keyframes breathe {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        50% {
+          transform: translateY(-15px);
+        }
+      }
+      .slice.floating {
+        animation: breathe 5s ease-in-out infinite;
+      }
+
+      /* 彩色色块 */
+      #block-overlay {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+        z-index: 50;
+        pointer-events: none;
+      }
+      .block {
+        opacity: 0;
+        transition: 0.8s;
+        transform: scale(1.1);
+      }
+
+      /* 按钮层 */
+      #intro-screen {
+        position: fixed;
+        inset: 0;
+        background: #fff;
+        z-index: 1000;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        transition: opacity 1s;
+      }
+      #start-btn {
+        padding: 20px 60px;
+        border: 2px solid #000;
+        background: none;
+        cursor: pointer;
+        letter-spacing: 5px;
+        font-weight: bold;
+      }
+
+      #scroll-hint {
+        position: fixed;
+        bottom: 30px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 11px;
+        letter-spacing: 4px;
+        color: #999;
+        opacity: 0;
+        transition: 1s;
+      }
+      body.ready #scroll-hint {
+        opacity: 1;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="intro-screen">
+      <button id="start-btn">ENTER EXPERIENCE</button>
+    </div>
+
+    <!-- 真实滚动占位符 -->
+    <div id="scroll-spacer" style="height: 300vh"></div>
+
+    <div id="artist-tag">
+      <span class="tag-main">ちょめ</span>
+      <span class="tag-sub">(@sometyome) ON X</span>
+    </div>
+
+    <div id="fixed-viewport">
+      <div id="block-overlay"></div>
+      <div id="final-image"></div>
+      <div id="art-container">
+        <div class="slice"></div>
+        <div class="slice"></div>
+        <div class="slice"></div>
+        <div class="slice"></div>
+        <div class="slice"></div>
+        <div class="slice"></div>
+      </div>
+      <div id="scroll-hint">SCROLL TO MERGE</div>
+    </div>
+
+    <script>
+      const slices = document.querySelectorAll(".slice");
+      const blocksContainer = document.getElementById("block-overlay");
+      const startBtn = document.getElementById("start-btn");
+      let canScroll = false;
+
+      // 背景对齐
+      function setupSlices() {
+        slices.forEach((slice, i) => {
+          const pos = (100 / (slices.length - 1)) * i;
+          slice.style.backgroundPosition = `${pos}% center`;
+        });
+      }
+      setupSlices();
+
+      // 生成彩色方块
+      const colors = ["#0055ff", "#ff0044", "#ffcc00", "#000"];
+      for (let i = 0; i < 72; i++) {
+        const b = document.createElement("div");
+        b.className = "block";
+        b.style.backgroundColor =
+          colors[Math.floor(Math.random() * colors.length)];
+        blocksContainer.appendChild(b);
+      }
+
+      startBtn.onclick = () => {
+        document.getElementById("intro-screen").style.opacity = "0";
+        setTimeout(() => {
+          document.getElementById("intro-screen").style.display = "none";
+          startIntro();
+        }, 1000);
+      };
+
+      function startIntro() {
+        const blocks = document.querySelectorAll(".block");
+
+        // 1. 色块显现
+        blocks.forEach((b) =>
+          setTimeout(() => (b.style.opacity = "1"), Math.random() * 500)
+        );
+
+        // 2. 色块消失 + 分段显示
+        setTimeout(() => {
+          blocks.forEach((b) =>
+            setTimeout(() => (b.style.opacity = "0"), Math.random() * 800)
+          );
+
+          const order = [2, 3, 1, 4, 0, 5];
+          order.forEach((idx, i) => {
+            setTimeout(() => {
+              slices[idx].style.opacity = "1";
+              slices[idx].style.transform = "translateY(0)";
+            }, 500 + i * 300);
+          });
+
+          // 3. 允许滚动
+          setTimeout(() => {
+            slices.forEach((s, i) => {
+              s.style.animationDelay = `${i * 0.4}s`;
+              s.classList.add("floating");
+            });
+            // 关键：释放滚动条
+            document.documentElement.style.overflowY = "auto";
+            document.body.style.overflowY = "auto";
+            document.body.classList.add("ready");
+            canScroll = true;
+          }, 3500);
+        }, 1200);
+      }
+
+      // 核心滚动判断
+      window.onscroll = () => {
+        if (!canScroll) return;
+
+        const sy = window.scrollY;
+        if (sy > 80) {
+          // 1. 聚合
+          document.body.classList.add("is-merged");
+
+          // 2. 聚合到位后消散 (1秒延迟)
+          setTimeout(() => {
+            if (window.scrollY > 80) {
+              document.body.classList.add("is-dissipated");
+              document.body.classList.add("is-revealed");
+            }
+          }, 1000);
+        } else {
+          // 重置状态
+          document.body.classList.remove(
+            "is-merged",
+            "is-dissipated",
+            "is-revealed"
+          );
+        }
+      };
+
+      window.onresize = setupSlices;
+    </script>
+  </body>
+</html>
